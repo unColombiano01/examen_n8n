@@ -1,0 +1,1481 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "justificacion-inasistencia",
+        "responseMode": "responseNode",
+        "options": {
+          "allowedOrigins": "*"
+        }
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -1152,
+        -528
+      ],
+      "id": "908a9053-2834-4627-84c0-d194e62bbdff",
+      "name": "📥 Recibir Formulario1",
+      "webhookId": "f308c8b9-040d-432d-aa48-d3777f7e1c36"
+    },
+    {
+      "parameters": {
+        "jsCode": "// ============================================\n// PROCESAMIENTO DEL FORMULARIO DE INASISTENCIA\n// ============================================\n\nconst item = $input.item;\n\n// CORRECCIÓN: con multipart/form-data los campos llegan\n// directamente en item.json, no en item.json.body\nconst body = item.json;\nconst file = item.binary?.documento_soporte || {};\nconst mimeType = file.mimeType || 'image/jpeg';\n\n// Generar ID único de solicitud\nconst ahora = new Date();\nconst timestamp = ahora.toISOString().replace(/[-:.TZ]/g, '').slice(0, 15);\nconst ID_solicitud = `INS-${timestamp}`;\n\nreturn [\n  {\n    json: {\n      // Datos del estudiante\n      ID_solicitud: ID_solicitud,\n      ID_estudiante: body.ID_estudiante || 'N-08483',\n      Nombre: body.Nombre || 'carlos',\n      Correo: body.Correo || 'carlosojeda@gmail.com',\n      Telefono: body.Telefono || '',\n      Curso: body.Curso || '',\n\n      // Datos de la inasistencia\n      Motivo_inasistencia: body.Motivo_inasistencia || '',\n      Descripcion: body.Descripcion || '',\n      Fecha_inicio: body.Fecha_inicio || '',\n      Fecha_fin: body.Fecha_fin || '',\n      Timestamp: ahora.toISOString(),\n\n      // Archivo adjunto\n      archivo: {\n        nombre: file.fileName || null,\n        tipo: mimeType,\n        tamano: file.fileSize || null\n      }\n    },\n    binary: item.binary\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -912,
+        -528
+      ],
+      "id": "cdd9b1dc-b58f-482c-873d-b6ad94975130",
+      "name": "⚙️ Preparar Datos1"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -912,
+        -336
+      ],
+      "id": "ee1487f2-a5b7-4b60-b16c-970ce4356463",
+      "name": "✅ Responder al Formulario1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ocr.space/parse/image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": " K82243790788957"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "documento_soporte"
+            },
+            {
+              "name": "language",
+              "value": "spa"
+            },
+            {
+              "name": "isOverlayRequired",
+              "value": "false"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -672,
+        -528
+      ],
+      "id": "168d2409-1633-480d-95a5-2cfe47149a6c",
+      "name": "🔍 OCR - Extraer Texto del Documento1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Eres un verificador oficial de documentos escolares de una institución educativa.\n\nSe te proporcionan los datos del estudiante y el texto extraído del documento de soporte adjunto.\n\n=== DATOS DEL ESTUDIANTE ===\n- ID Solicitud: {{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}\n- Nombre: {{ $('⚙️ Preparar Datos1').item.json.Nombre }}\n- Curso: {{ $('⚙️ Preparar Datos1').item.json.Curso }}\n- Motivo de Inasistencia: {{ $('⚙️ Preparar Datos1').item.json.Motivo_inasistencia }}\n- Fechas: {{ $('⚙️ Preparar Datos1').item.json.Fecha_inicio }} al {{ $('⚙️ Preparar Datos1').item.json.Fecha_fin }}\n- Descripción del estudiante: {{ $('⚙️ Preparar Datos1').item.json.Descripcion }}\n\n=== TEXTO EXTRAÍDO DEL DOCUMENTO ===\n{{ $json.ParsedResults[0].ParsedText }}\n\n=== INSTRUCCIONES ===\n1. Analiza si el documento respalda la justificación declarada por el estudiante.\n2. Verifica coherencia entre fechas, motivo y contenido del documento.\n3. Detecta posibles inconsistencias o señales de falsificación.\n4. Clasifica la solicitud y asigna un nivel de confianza (0-100).\n\nResponde ÚNICAMENTE con el JSON estructurado solicitado, sin texto adicional.",
+        "hasOutputParser": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        -480,
+        -528
+      ],
+      "id": "679b598a-bd31-4ca6-9744-47269355e258",
+      "name": "🤖 Agente IA - Analizar Justificación1"
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n  \"validez\": \"valida\",\n  \"confianza\": 85,\n  \"estado\": \"Aprobado\",\n  \"razon\": \"El documento médico presentado corresponde con las fechas y el motivo declarado por el estudiante.\",\n  \"palabras_clave\": [\"certificado médico\", \"reposo\", \"diagnóstico\"]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        -336,
+        -320
+      ],
+      "id": "8a618ae6-99b2-4338-be0a-6775e8c7db33",
+      "name": "📋 Parser de Salida Estructurada1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-1",
+              "name": "validez",
+              "value": "={{ $json.output.validez }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-2",
+              "name": "confianza",
+              "value": "={{ $json.output.confianza }}",
+              "type": "number"
+            },
+            {
+              "id": "assign-3",
+              "name": "estado",
+              "value": "={{ $json.output.estado }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-4",
+              "name": "razon",
+              "value": "={{ $json.output.razon }}",
+              "type": "string"
+            },
+            {
+              "id": "assign-5",
+              "name": "palabras_clave",
+              "value": "={{ $json.output.palabras_clave }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -192,
+        -528
+      ],
+      "id": "41bb1155-e2f6-4bb8-b52a-2f49ca17f011",
+      "name": "📊 Normalizar Resultado IA1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.confianza }}",
+                    "rightValue": 75,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gt"
+                    },
+                    "id": "cond-alta"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Alta Confianza"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.confianza }}",
+                    "rightValue": 40,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    },
+                    "id": "cond-media-min"
+                  },
+                  {
+                    "leftValue": "={{ $json.confianza }}",
+                    "rightValue": 75,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lte"
+                    },
+                    "id": "cond-media-max"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Media Confianza"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.confianza }}",
+                    "rightValue": 40,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    },
+                    "id": "cond-baja"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Baja Confianza"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        48,
+        -528
+      ],
+      "id": "30b77ef7-2981-47e0-9fbd-5a0f316cdddb",
+      "name": "🔀 Decisión por Nivel de Confianza1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "alta-msg",
+              "name": "mensaje_estudiante",
+              "value": "=✅ Su justificación ha sido procesada automáticamente.\n\n📋 ID Solicitud: {{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}\n👤 Estudiante: {{ $('⚙️ Preparar Datos1').item.json.Nombre }}\n📌 Estado: {{ $json.estado }}\n🔍 Análisis: {{ $json.razon }}\n📊 Confianza: {{ $json.confianza }}%\n\nGracias por su solicitud.",
+              "type": "string"
+            },
+            {
+              "id": "alta-nivel",
+              "name": "nivel_decision",
+              "value": "Automático",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        288,
+        -736
+      ],
+      "id": "c116449f-2a45-4c09-886c-fffbd1a152ed",
+      "name": "✅ Alta Confianza - Decisión Automática1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "media-msg",
+              "name": "mensaje_estudiante",
+              "value": "=⏳ Su justificación está en revisión manual.\n\n📋 ID Solicitud: {{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}\n👤 Estudiante: {{ $('⚙️ Preparar Datos1').item.json.Nombre }}\n📌 Estado: En Revisión\n📊 Confianza IA: {{ $json.confianza }}%\n\nUn administrativo revisará su solicitud próximamente.",
+              "type": "string"
+            },
+            {
+              "id": "media-nivel",
+              "name": "nivel_decision",
+              "value": "Revisión Manual",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        288,
+        -528
+      ],
+      "id": "d48c85b2-0d5b-4642-9a59-0d2c86e34a1c",
+      "name": "⏳ Media Confianza - Revisión Manual1"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "baja-msg",
+              "name": "mensaje_estudiante",
+              "value": "=❌ Su justificación ha sido marcada como inválida o requiere información adicional.\n\n📋 ID Solicitud: {{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}\n👤 Estudiante: {{ $('⚙️ Preparar Datos1').item.json.Nombre }}\n📌 Estado: Rechazado Preventivamente\n🔍 Motivo: {{ $json.razon }}\n\nPor favor, comuníquese con la institución para más información.",
+              "type": "string"
+            },
+            {
+              "id": "baja-nivel",
+              "name": "nivel_decision",
+              "value": "Rechazo Preventivo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        288,
+        -336
+      ],
+      "id": "635f1540-4526-4606-8009-f69be6b1d01a",
+      "name": "❌ Baja Confianza - Rechazo Preventivo1"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1l3ofBUvVT5pbTmSkqsBKdpwlS3X-rrQgjaKoPjUDqQE",
+          "mode": "list",
+          "cachedResultName": "examenfinal",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1l3ofBUvVT5pbTmSkqsBKdpwlS3X-rrQgjaKoPjUDqQE/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Hoja 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1ZZQ4o699eDhTM02yEmI_GWcSQiZJmI3LFuMGTBgCpFs/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ID_solicitud": "={{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}",
+            "ID_estudiante": "={{ $('⚙️ Preparar Datos1').item.json.ID_estudiante }}",
+            "Motivo_Inasistencia": "={{ $('⚙️ Preparar Datos1').item.json.Motivo_inasistencia }}",
+            "Fecha_inicio": "={{ $('⚙️ Preparar Datos1').item.json.Fecha_inicio }}",
+            "Fecha_fin": "={{ $('⚙️ Preparar Datos1').item.json.Fecha_fin }}",
+            "Descripcion": "={{ $('⚙️ Preparar Datos1').item.json.Descripcion }}",
+            "Validez_IA": "={{ $('📊 Normalizar Resultado IA1').item.json.validez }}",
+            "Confianza_IA": "={{ $('📊 Normalizar Resultado IA1').item.json.confianza }}",
+            "Estado": "={{ $('📊 Normalizar Resultado IA1').item.json.estado }}",
+            "Razon_IA": "={{ $('📊 Normalizar Resultado IA1').item.json.razon }}",
+            "Nivel_Decision": "={{ $json.nivel_decision }}",
+            "nombre": "={{ $('⚙️ Preparar Datos1').item.json.Nombre }}",
+            "correo": "={{ $('⚙️ Preparar Datos1').item.json.Correo }}",
+            "telefono": "={{ $('⚙️ Preparar Datos1').item.json.Telefono }}",
+            "curso": "={{ $('⚙️ Preparar Datos1').item.json.Curso }}"
+          },
+          "matchingColumns": [
+            "ID_solicitud"
+          ],
+          "schema": [
+            {
+              "id": "ID_solicitud",
+              "displayName": "ID_solicitud",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ID_estudiante",
+              "displayName": "ID_estudiante",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "correo",
+              "displayName": "correo",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "curso",
+              "displayName": "curso",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Motivo_Inasistencia",
+              "displayName": "Motivo_Inasistencia",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fecha_inicio",
+              "displayName": "Fecha_inicio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Fecha_fin",
+              "displayName": "Fecha_fin",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Descripcion",
+              "displayName": "Descripcion",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Validez_IA",
+              "displayName": "Validez_IA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Confianza_IA",
+              "displayName": "Confianza_IA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Estado",
+              "displayName": "Estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Razon_IA",
+              "displayName": "Razon_IA",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Nivel_Decision",
+              "displayName": "Nivel_Decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        528,
+        -528
+      ],
+      "id": "cf8c61d0-a195-4b88-8266-f88980601371",
+      "name": "📄 Guardar en Google Sheets1",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LAuIiF0gdy8OY2w0",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "#@proyen8n_bot",
+        "text": "=🔔 *REVISIÓN REQUERIDA*\n\n📋 Solicitud: {{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}\n👤 Estudiante: {{ $('⚙️ Preparar Datos1').item.json.Nombre }}\n🆔 ID: {{ $('⚙️ Preparar Datos1').item.json.ID_estudiante }}\n📞 Teléfono: {{ $('⚙️ Preparar Datos1').item.json.Telefono }}\n📧 Correo: {{ $('⚙️ Preparar Datos1').item.json.Correo }}\n📚 Curso: {{ $('⚙️ Preparar Datos1').item.json.Curso }}\n📝 Motivo: {{ $('⚙️ Preparar Datos1').item.json.Motivo_inasistencia }}\n\n🤖 *Análisis IA:*\n✔ Validez: {{ $('📊 Normalizar Resultado IA1').item.json.validez }}\n📊 Confianza: {{ $('📊 Normalizar Resultado IA1').item.json.confianza }}%\n💬 Razón: {{ $('📊 Normalizar Resultado IA1').item.json.razon }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        528,
+        -336
+      ],
+      "id": "69749bd8-5359-4b25-8f14-dd3f800c53da",
+      "name": "📲 Telegram - Notificar Admin1",
+      "webhookId": "9d2554dd-6934-4de1-ab87-7f9a893d4cb6",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('⚙️ Preparar Datos1').item.json.Correo }}",
+        "subject": "=Resultado de su Solicitud de Justificación - {{ $('⚙️ Preparar Datos1').item.json.ID_solicitud }}",
+        "emailType": "text",
+        "message": "={{ $json.mensaje_estudiante }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        768,
+        -528
+      ],
+      "id": "324c50f5-931c-41cc-9713-7f77432867be",
+      "name": "📧 Gmail - Notificar Estudiante1",
+      "webhookId": "75b00887-70a8-4290-8a1c-bef927ca4a18",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "bCbNrEjCWNRAySSW",
+          "name": "Gmail OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2048,
+        80
+      ],
+      "id": "6affe11c-a6f0-4b54-abbd-17282db8d48c",
+      "name": "📨 Telegram Trigger",
+      "webhookId": "bot-consulta-inasistencias",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-info",
+                    "leftValue": "={{ $json.message.text.toLowerCase() }}",
+                    "rightValue": "/start",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Bienvenida"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-pass",
+                    "leftValue": "={{ $json.message.reply_to_message.text }}",
+                    "rightValue": "contraseña de administrador",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Validar Contraseña"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "rule-id",
+                    "leftValue": "={{ $json.message.reply_to_message.text }}",
+                    "rightValue": "ID del estudiante",
+                    "operator": {
+                      "type": "string",
+                      "operation": "contains"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Buscar Estudiante"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -1808,
+        80
+      ],
+      "id": "b3c12db1-06ef-40d6-a18f-645e5c5b0376",
+      "name": "🔀 Clasificar Mensaje"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📨 Telegram Trigger').item.json.message.chat.id }}",
+        "text": "👋 *Bienvenido al Sistema de Consulta de Inasistencias*\n\nEste bot es de uso exclusivo para administradores.\n\nPor favor ingresa la *contraseña de administrador*:",
+        "replyMarkup": "forceReply",
+        "forceReply": {
+          "force_reply": true
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1552,
+        -112
+      ],
+      "id": "8a92b549-cf86-4795-b853-187da6ca2e15",
+      "name": "👋 Mensaje de Bienvenida",
+      "webhookId": "0444c1be-fad6-4d5b-993d-29f990c73295",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "check-pass",
+              "leftValue": "={{ $json.message.text }}",
+              "rightValue": "Admin2024",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1552,
+        80
+      ],
+      "id": "093c1331-97da-49ec-8cc6-f88127c97caa",
+      "name": "🔐 ¿Contraseña Correcta?"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📨 Telegram Trigger').item.json.message.chat.id }}",
+        "text": "✅ *Acceso concedido*\n\nPor favor ingresa el *ID del estudiante* que deseas consultar:\n_(Ejemplo: 20230001)_",
+        "replyMarkup": "forceReply",
+        "forceReply": {
+          "force_reply": true
+        },
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1312,
+        -32
+      ],
+      "id": "7293e198-9cb2-49d3-8b5d-4aeba24f28dc",
+      "name": "🆔 Pedir ID Estudiante",
+      "webhookId": "f747d63d-da4e-49bf-9d0e-e736becc2e2b",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📨 Telegram Trigger').item.json.message.chat.id }}",
+        "text": "❌ *Contraseña incorrecta*\n\nAcceso denegado. Si crees que es un error, usa /start para intentar de nuevo.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1312,
+        160
+      ],
+      "id": "a2600998-fad4-4164-86fa-c69d7d99c966",
+      "name": "🚫 Contraseña Incorrecta",
+      "webhookId": "1f7c05dc-f276-4158-a810-4e2d759f9e14",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1ZZQ4o699eDhTM02yEmI_GWcSQiZJmI3LFuMGTBgCpFs",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Hoja 1"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "ID_estudiante",
+              "lookupValue": "={{ $('📨 Telegram Trigger').item.json.message.text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -1552,
+        272
+      ],
+      "id": "2041d98e-23bd-4a68-9e29-2423dc3c975e",
+      "name": "🔍 Buscar en Google Sheets",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LAuIiF0gdy8OY2w0",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "check-found",
+              "leftValue": "={{ $json.ID_estudiante }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1312,
+        320
+      ],
+      "id": "468cb5ee-5744-4aa9-8927-107cf9dae56b",
+      "name": "📋 ¿Se Encontraron Registros?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "fmt-msg",
+              "name": "mensaje_resultado",
+              "value": "=📄 *Solicitud:* `{{ $json.ID_solicitud }}`\n👤 *Estudiante:* {{ $json.nombre }}\n📚 *Curso:* {{ $json.curso }}\n📝 *Motivo:* {{ $json.Motivo_Inasistencia }}\n📅 *Fechas:* {{ $json.Fecha_inicio }} → {{ $json.Fecha_fin }}\n\n🤖 *Resultado IA*\n• Validez: {{ $json.Validez_IA }}\n• Confianza: {{ $json.Confianza_IA }}%\n• Estado: {{ $json.Estado }}\n• Razón: {{ $json.Razon_IA }}\n\n⚖️ *Decisión:* {{ $json.Nivel_Decision }}\n🕐 *Registrado:* {{ $json.Timestamp }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -1072,
+        192
+      ],
+      "id": "94ea01bb-2ec2-435a-8c4c-198e264ebcce",
+      "name": "📝 Formatear Resultado"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📨 Telegram Trigger').item.json.message.from.id }}",
+        "text": "={{ $json.mensaje_resultado }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -832,
+        192
+      ],
+      "id": "d7bfea99-d1bb-402f-bcbe-c5383956c1f8",
+      "name": "📲 Enviar Resultado al Admin",
+      "webhookId": "0a00f746-5805-4e37-bb84-f606774ef102",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('📨 Telegram Trigger').item.json.message.from.id }}",
+        "text": "❌ *No se encontraron solicitudes*\n\nNo hay registros para el ID de estudiante ingresado.\n\nVerifica el ID e intenta de nuevo con /start.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1072,
+        368
+      ],
+      "id": "7d7bd900-2915-4a10-a9d6-25554444bb68",
+      "name": "⚠️ No Encontrado",
+      "webhookId": "79180918-5ea5-4523-b754-dd138ca4af57",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        -480,
+        -320
+      ],
+      "id": "7f68d88f-4699-4984-a05e-ebceaa81c7fc",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "jDc1oUUdpqji3PCG",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                5
+              ],
+              "triggerAtHour": 17
+            }
+          ]
+        }
+      },
+      "id": "bd3d5dbb-ac2d-47bf-8f72-4eb23b9937b1",
+      "name": "Todos los Viernes 5PM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        416,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1dMznpCwagww_-1ZHc7r3wpHASP0n5CA79bJjJP-znfg",
+          "mode": "list",
+          "cachedResultName": "examen2",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1dMznpCwagww_-1ZHc7r3wpHASP0n5CA79bJjJP-znfg/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Hoja 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1dMznpCwagww_-1ZHc7r3wpHASP0n5CA79bJjJP-znfg/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "Readable date": "={{ $json['Readable date'] }}",
+            "Day of the week": "={{ $json['Day of week'] }}",
+            "Year": "={{ $json.Year }}",
+            "Month": "={{ $json.Month }}",
+            "Hour": "={{ $json.Hour }}"
+          },
+          "matchingColumns": [
+            "timestamp"
+          ],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Readable date",
+              "displayName": "Readable date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Hour",
+              "displayName": "Hour",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Day of the week",
+              "displayName": "Day of the week",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Year",
+              "displayName": "Year",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Month",
+              "displayName": "Month",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "5e3b17bd-fd64-4ede-9dc5-af9cd6325f99",
+      "name": "sheets fechas",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        656,
+        352
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "LAuIiF0gdy8OY2w0",
+          "name": "Google Sheets OAuth2 API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst dayOfWeek = now.getDay();\nconst diffToMonday = (dayOfWeek === 0) ? -6 : 1 - dayOfWeek;\nconst monday = new Date(now);\nmonday.setDate(now.getDate() + diffToMonday);\nmonday.setHours(0, 0, 0, 0);\n\nconst friday = new Date(monday);\nfriday.setDate(monday.getDate() + 4);\nfriday.setHours(23, 59, 59, 999);\n\nconst items = $input.all();\n\nlet total = 0;\nlet aprobadas = 0;\nlet rechazadas = 0;\n\nfor (const item of items) {\n  const row = item.json;\n\n  const fechaStr = row['Fecha'] || row['fecha'] || row['FECHA'] || '';\n  if (!fechaStr) continue;\n\n  const fecha = new Date(fechaStr);\n  if (isNaN(fecha.getTime())) continue;\n\n  if (fecha >= monday && fecha <= friday) {\n    total++;\n\n    const estado = (row['Estado'] || row['estado'] || row['ESTADO'] || '').toLowerCase().trim();\n\n    if (estado === 'válida' || estado === 'valida' || estado === 'aprobada' || estado === 'aprobado') {\n      aprobadas++;\n    } else if (estado === 'inválida' || estado === 'invalida' || estado === 'rechazada' || estado === 'rechazado') {\n      rechazadas++;\n    }\n  }\n}\n\n\nconst formatDate = (d) => d.toLocaleDateString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric' });\n\nconst mensaje = `*Resumen Semanal de Inasistencias*\n🗓 Semana: ${formatDate(monday)} – ${formatDate(friday)}\n\nTotal procesadas: *${total}*\nAprobadas: *${aprobadas}*\nRechazadas: *${rechazadas}*\n\n_Reporte generado automáticamente cada viernes a las 5:00 PM_`;\n\nreturn [{ json: { mensaje, total, aprobadas, rechazadas } }];"
+      },
+      "id": "1191a2eb-2cf2-4efd-a0c2-d302589b480e",
+      "name": "Codigo javascript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        896,
+        352
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8508322772",
+        "text": "={{ $json.mensaje }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "7c7547e6-6deb-435e-91ed-2498cbe14f06",
+      "name": "Enviar a telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1136,
+        352
+      ],
+      "webhookId": "7b52fe5f-9acd-4e32-9309-e8bec7d94176",
+      "credentials": {
+        "telegramApi": {
+          "id": "Cf02KgvadEw2rA11",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "📥 Recibir Formulario1": {
+      "main": [
+        [
+          {
+            "node": "⚙️ Preparar Datos1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "✅ Responder al Formulario1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⚙️ Preparar Datos1": {
+      "main": [
+        [
+          {
+            "node": "🔍 OCR - Extraer Texto del Documento1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔍 OCR - Extraer Texto del Documento1": {
+      "main": [
+        [
+          {
+            "node": "🤖 Agente IA - Analizar Justificación1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🤖 Agente IA - Analizar Justificación1": {
+      "main": [
+        [
+          {
+            "node": "📊 Normalizar Resultado IA1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 Parser de Salida Estructurada1": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "🤖 Agente IA - Analizar Justificación1",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📊 Normalizar Resultado IA1": {
+      "main": [
+        [
+          {
+            "node": "🔀 Decisión por Nivel de Confianza1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔀 Decisión por Nivel de Confianza1": {
+      "main": [
+        [
+          {
+            "node": "✅ Alta Confianza - Decisión Automática1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "⏳ Media Confianza - Revisión Manual1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "❌ Baja Confianza - Rechazo Preventivo1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "✅ Alta Confianza - Decisión Automática1": {
+      "main": [
+        [
+          {
+            "node": "📄 Guardar en Google Sheets1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "⏳ Media Confianza - Revisión Manual1": {
+      "main": [
+        [
+          {
+            "node": "📲 Telegram - Notificar Admin1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "📄 Guardar en Google Sheets1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "❌ Baja Confianza - Rechazo Preventivo1": {
+      "main": [
+        [
+          {
+            "node": "📄 Guardar en Google Sheets1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📄 Guardar en Google Sheets1": {
+      "main": [
+        [
+          {
+            "node": "📧 Gmail - Notificar Estudiante1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📲 Telegram - Notificar Admin1": {
+      "main": [
+        [
+          {
+            "node": "📧 Gmail - Notificar Estudiante1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📨 Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "🔀 Clasificar Mensaje",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔀 Clasificar Mensaje": {
+      "main": [
+        [
+          {
+            "node": "👋 Mensaje de Bienvenida",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🔐 ¿Contraseña Correcta?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🔍 Buscar en Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔐 ¿Contraseña Correcta?": {
+      "main": [
+        [
+          {
+            "node": "🆔 Pedir ID Estudiante",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "🚫 Contraseña Incorrecta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "🔍 Buscar en Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "📋 ¿Se Encontraron Registros?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📋 ¿Se Encontraron Registros?": {
+      "main": [
+        [
+          {
+            "node": "📝 Formatear Resultado",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "⚠️ No Encontrado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "📝 Formatear Resultado": {
+      "main": [
+        [
+          {
+            "node": "📲 Enviar Resultado al Admin",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "🤖 Agente IA - Analizar Justificación1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Todos los Viernes 5PM": {
+      "main": [
+        [
+          {
+            "node": "sheets fechas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "sheets fechas": {
+      "main": [
+        [
+          {
+            "node": "Codigo javascript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Codigo javascript": {
+      "main": [
+        [
+          {
+            "node": "Enviar a telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "f307b05d-60af-46d1-9043-fea7b66b0ca7",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "27c63d8b8e24115ffa18430148cf95896f5704287cc1b68f6a594ff42cd4288a"
+  },
+  "id": "Qbpk9XmV5W56Ozbr",
+  "tags": []
+}
